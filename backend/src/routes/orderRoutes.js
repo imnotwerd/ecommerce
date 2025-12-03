@@ -114,4 +114,35 @@ router.get("/", async (req, res) => {
   }
 });
 
+// Admin: UPDATE order status
+router.put("/:orderID", async (req, res) => {
+  try {
+    const { orderID } = req.params;
+    const { status } = req.body;
+
+    if (!status) {
+      return res.status(400).json({ error: "Status is required" });
+    }
+
+    const allowed = ["Pending", "Processing", "Shipped", "Delivered", "Cancelled"];
+    if (!allowed.includes(status)) {
+      return res.status(400).json({ error: "Invalid status value" });
+    }
+
+    const [result] = await db.query(
+      "UPDATE orders SET status=? WHERE orderID=?",
+      [status, orderID]
+    );
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ error: "Order not found" });
+    }
+
+    res.json({ message: "Order status updated" });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 module.exports = router;
