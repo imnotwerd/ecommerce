@@ -1,6 +1,8 @@
 const express = require("express");
 const cors = require("cors");
-require("dotenv").config();   // <-- dotenv should be loaded before using process.env
+const path = require("path");
+require("dotenv").config();
+
 const db = require("./db");
 const productRoutes = require("./routes/productRoutes");
 const userRoutes = require("./routes/userRoutes");
@@ -8,11 +10,14 @@ const orderRoutes = require("./routes/orderRoutes");
 const cartRoutes = require("./routes/cartRoutes");
 const reviewRoutes = require("./routes/reviewRoutes");
 
-const app = express();  // <-- define app here
+const app = express();
 
 // Middlewares
 app.use(cors());
 app.use(express.json());
+
+// Serve uploaded images (e.g. /uploads/12345.png)
+app.use("/uploads", express.static(path.join(__dirname, "../uploads")));
 
 // Routes
 app.use("/api/products", productRoutes);

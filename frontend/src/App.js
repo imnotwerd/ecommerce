@@ -5,8 +5,10 @@ import ProductsView from './views/ProductsView';
 import CartView from './views/CartView';
 import OrdersView from './views/OrdersView';
 import AdminView from './views/AdminView';
+import ProfileView from "./views/ProfileView";
 import Home from './pages/Home';
 import API_BASE from './api';
+
 
 function App() {
   // Authentication state
@@ -51,13 +53,12 @@ function App() {
   const [orders, setOrders] = useState([]);
 
   // Toast message for quick notifications
-  const [toastMessage, setToastMessage] = useState(null);
+  const [toast, setToast] = useState(null); // { message, type }
 
-  useEffect(() => {
-    if (!toastMessage) return;
-    const timer = setTimeout(() => setToastMessage(null), 2000);
-    return () => clearTimeout(timer);
-  }, [toastMessage]);
+  const showToast = (message, type = 'info') => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 2000);
+  };
 
   // Product ID counter
   const [nextProductID, setNextProductID] = useState(4);
@@ -71,14 +72,15 @@ function App() {
       if (!res.ok) throw new Error(data.error || 'Failed to load products');
       // Map DB products into UI shape; DB may not have category/images
       const mapped = data.map(p => ({
-        productID: p.productID,
-        title: p.title,
-        description: p.description || '',
-        price: p.price,
-        quantity: p.quantity,
-        category: p.category || '',
-        images: [],
-      }));
+          productID: p.productID,
+          title: p.title,
+          description: p.description || '',
+          price: p.price,
+          quantity: p.quantity,
+          // show the human-friendly name or a fallback
+          category: p.categoryName || 'Uncategorized',
+          imageUrl: p.imageUrl || p.image || ''
+        }));
       setProducts(mapped);
       // track next ID loosely for guest-created local products if ever needed
       if (mapped.length > 0) {
@@ -160,54 +162,91 @@ function App() {
   };
 
   // Product CRUD operations
-  const addProduct = (product) => {
-    // Admin-created products should be stored in MySQL
-    const create = async () => {
-      try {
-        const payload = {
-          title: product.title,
-          description: product.description,
-          price: product.price,
-          quantity: product.quantity,
+  const addProduct = (productOrFormData) => {
+  const create = async () => {
+    try {
+      let options;
+
+      // If called with FormData (from ProductForm)
+      if (productOrFormData instanceof FormData) {
+        options = {
+          method: 'POST',
+          body: productOrFormData, // let browser set multipart/form-data
         };
-        const res = await fetch(`${API_BASE}/products`, {
+      } else {
+        // Fallback: plain object (if you ever call it that way elsewhere)
+        const payload = {
+          title: productOrFormData.title,
+          description: productOrFormData.description,
+          price: productOrFormData.price,
+          quantity: productOrFormData.quantity,
+        };
+        options = {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Failed to create product');
-        await loadProductsFromServer();
-      } catch (e) {
-        console.error(e);
-      }
-    };
-    create();
-  };
-
-  const updateProduct = (productID, updatedProduct) => {
-    const update = async () => {
-      try {
-        const payload = {
-          title: updatedProduct.title,
-          description: updatedProduct.description,
-          price: updatedProduct.price,
-          quantity: updatedProduct.quantity,
         };
-        const res = await fetch(`${API_BASE}/products/${productID}`, {
+      }
+
+      const res = await fetch(`${API_BASE}/products`, options);
+      const data = await res.json();
+      console.log('Create product response:', data);
+
+      if (!res.ok) throw new Error(data.error || 'Failed to create product');
+
+      await loadProductsFromServer();
+      showToast('Product created', 'success');
+    } catch (e) {
+      console.error(e);
+      showToast(e.message || 'Failed to create product', 'error');
+    }
+  };
+  create();
+};
+
+
+  const updateProduct = (productID, updatedProductOrFormData) => {
+  const update = async () => {
+    try {
+      let options;
+
+      // If called with FormData (from ProductForm when editing)
+      if (updatedProductOrFormData instanceof FormData) {
+        options = {
+          method: 'PUT',
+          body: updatedProductOrFormData,
+        };
+      } else {
+        // Fallback: plain object
+        const payload = {
+          title: updatedProductOrFormData.title,
+          description: updatedProductOrFormData.description,
+          price: updatedProductOrFormData.price,
+          quantity: updatedProductOrFormData.quantity,
+        };
+        options = {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Failed to update product');
-        await loadProductsFromServer();
-      } catch (e) {
-        console.error(e);
+        };
       }
-    };
-    update();
+
+      const res = await fetch(`${API_BASE}/products/${productID}`, options);
+      const data = await res.json();
+      console.log('Update product response:', data);
+
+      if (!res.ok) throw new Error(data.error || 'Failed to update product');
+
+      await loadProductsFromServer();
+      showToast('Product updated', 'success');
+    } catch (e) {
+      console.error(e);
+      showToast(e.message || 'Failed to update product', 'error');
+    }
   };
+  update();
+};
+
 
   const deleteProduct = (productID) => {
     const del = async () => {
@@ -224,8 +263,10 @@ function App() {
         } else {
           setCart(cart.filter(item => item.productID !== productID));
         }
+        showToast('Product deleted', 'success');
       } catch (e) {
         console.error(e);
+        showToast('Failed to delete product', 'error');
       }
     };
     del();
@@ -260,7 +301,7 @@ function App() {
         setCart([...cart, { ...product, quantity: 1 }]);
       }
     }
-    setToastMessage(`${product.title} added to cart`);
+    showToast(`${product.title} added to cart`, 'success');
   };
 
   const updateCartQuantity = async (productID, change) => {
@@ -387,34 +428,60 @@ function App() {
     return newOrder;
   };
 
-  const updateOrderStatus = (orderID, newStatus) => {
+  const updateOrderStatus = async (orderID, newStatus, cancelReason) => {
+    // optimistic local update
     setOrders(orders.map(order =>
       order.orderID === orderID ? { ...order, status: newStatus } : order
     ));
 
-    // Persist status changes when admin updates order state
-    const persist = async () => {
-      try {
-        await fetch(`${API_BASE}/orders/${orderID}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ status: newStatus }),
-        });
-      } catch (e) {
-        console.error(e);
+    try {
+      const res = await fetch(`${API_BASE}/orders/${orderID}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: newStatus, cancelReason }),
+      });
+      if (!res.ok) {
+        console.error('Failed to update order status');
+      } else {
+        showToast('Order status updated', 'success');
       }
-    };
-    persist();
+    } catch (e) {
+      console.error(e);
+    } finally {
+      // Refresh orders from backend so customers/admins see the latest status
+      if (user?.role === 'Admin') {
+        await loadAllOrdersForAdmin();
+      } else if (user?.id) {
+        await loadOrdersFromServer(user.id);
+      }
+    }
   };
 
   const deleteOrder = (orderID) => {
     setOrders(orders.filter(order => order.orderID !== orderID));
   };
 
-  const cancelOrder = (orderID) => {
+  const cancelOrder = async (orderID, reason = 'Cancelled by customer') => {
+    // optimistic
     setOrders(orders.map(order =>
-      order.orderID === orderID ? { ...order, status: 'Cancelled' } : order
+      order.orderID === orderID ? { ...order, status: 'Cancelled', cancelReason: reason } : order
     ));
+    try {
+      await fetch(`${API_BASE}/orders/${orderID}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'Cancelled', cancelReason: reason }),
+      });
+      showToast('Order cancelled', 'success');
+    } catch (e) {
+      console.error(e);
+    } finally {
+      if (user?.role === 'Admin') {
+        await loadAllOrdersForAdmin();
+      } else if (user?.id) {
+        await loadOrdersFromServer(user.id);
+      }
+    }
   };
 
   const logout = () => {
@@ -465,6 +532,7 @@ function App() {
                 onClear={clearCart}
                 onCreateOrder={createOrder}
                 isAuthenticated={isAuthenticated}
+                onShowToast={showToast}
               />
             )
           } />
@@ -473,7 +541,9 @@ function App() {
             <OrdersView 
               orders={orders}
               user={user}
+              onRefreshOrders={loadOrdersFromServer}
               onCancelOrder={cancelOrder}
+              onShowToast={showToast}
             /> : 
             <Navigate to="/login" />
           } />
@@ -487,14 +557,37 @@ function App() {
               onDeleteProduct={deleteProduct}
               onUpdateOrderStatus={updateOrderStatus}
               onDeleteOrder={deleteOrder}
+              onShowToast={showToast}
             /> :
             <Navigate to="/login" />
           } />
           <Route path="/" element={<Home onLoginSuccess={handleLoginSuccess} />} />
+          <Route
+  path="/profile"
+  element={
+    isAuthenticated ? (
+      <ProfileView
+        user={user}
+        onUpdateUser={setUser}
+        onShowToast={showToast}
+      />
+    ) : (
+      <Navigate to="/login" />
+    )
+  }
+/>
         </Routes>
-        {toastMessage && (
-          <div className="fixed top-4 right-4 bg-gray-900 text-white px-4 py-2 rounded shadow-lg">
-            {toastMessage}
+        {toast && (
+          <div
+            className={`fixed top-4 right-4 px-4 py-2 rounded shadow-lg text-white ${
+              toast.type === 'success'
+                ? 'bg-green-600'
+                : toast.type === 'error'
+                ? 'bg-red-600'
+                : 'bg-gray-900'
+            }`}
+          >
+            {toast.message}
           </div>
         )}
       </div>

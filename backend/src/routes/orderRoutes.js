@@ -118,7 +118,7 @@ router.get("/", async (req, res) => {
 router.put("/:orderID", async (req, res) => {
   try {
     const { orderID } = req.params;
-    const { status } = req.body;
+    const { status, cancelReason } = req.body;
 
     if (!status) {
       return res.status(400).json({ error: "Status is required" });
@@ -127,6 +127,23 @@ router.put("/:orderID", async (req, res) => {
     const allowed = ["Pending", "Processing", "Shipped", "Delivered", "Cancelled"];
     if (!allowed.includes(status)) {
       return res.status(400).json({ error: "Invalid status value" });
+    }
+
+    try {
+      // Try to update with cancelReason if column exists
+      if (typeof cancelReason !== "undefined") {
+        const [result] = await db.query(
+          "UPDATE orders SET status=?, cancelReason=? WHERE orderID=?",
+          [status, cancelReason, orderID]
+        );
+        if (result.affectedRows === 0) {
+          return res.status(404).json({ error: "Order not found" });
+        }
+        return res.json({ message: "Order status updated" });
+      }
+    } catch (err) {
+      // If cancelReason column does not exist, fall back to status-only update
+      console.warn("cancelReason column missing, falling back to status-only update");
     }
 
     const [result] = await db.query(

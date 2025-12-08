@@ -9,7 +9,8 @@ const AdminView = ({
   onUpdateProduct,
   onDeleteProduct,
   onUpdateOrderStatus,
-  onDeleteOrder
+  onDeleteOrder,
+  onShowToast
 }) => {
   const [showProductForm, setShowProductForm] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
@@ -58,7 +59,18 @@ const AdminView = ({
 
   const handleStatusChange = (orderID, newStatus) => {
     setSelectedOrderStatus(prev => ({ ...prev, [orderID]: newStatus }));
-    onUpdateOrderStatus(orderID, newStatus);
+  };
+
+  const handleSaveStatus = (orderID) => {
+    const newStatus = selectedOrderStatus[orderID] || orders.find(o => o.orderID === orderID)?.status;
+    if (!newStatus) return;
+    // If cancelling, ask for reason
+    let cancelReason;
+    if (newStatus === 'Cancelled') {
+      cancelReason = window.prompt('Enter cancellation reason (optional):') || '';
+    }
+    onUpdateOrderStatus(orderID, newStatus, cancelReason);
+    if (onShowToast) onShowToast('Status saved', 'success');
   };
 
   const getStatusColor = (status) => {
@@ -268,19 +280,25 @@ const AdminView = ({
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                       {new Date(order.orderDate).toLocaleDateString()}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <select
-                        value={selectedOrderStatus[order.orderID] || order.status}
-                        onChange={(e) => handleStatusChange(order.orderID, e.target.value)}
-                        className={`text-sm font-medium rounded-full px-3 py-1 border-0 ${getStatusColor(selectedOrderStatus[order.orderID] || order.status)}`}
-                      >
-                        <option value="Pending">Pending</option>
-                        <option value="Processing">Processing</option>
-                        <option value="Shipped">Shipped</option>
-                        <option value="Delivered">Delivered</option>
-                        <option value="Cancelled">Cancelled</option>
-                      </select>
-                    </td>
+                  <td className="px-6 py-4 whitespace-nowrap space-y-2">
+                    <select
+                      value={selectedOrderStatus[order.orderID] || order.status}
+                      onChange={(e) => handleStatusChange(order.orderID, e.target.value)}
+                      className={`text-sm font-medium rounded-full px-3 py-1 border-0 ${getStatusColor(selectedOrderStatus[order.orderID] || order.status)}`}
+                    >
+                      <option value="Pending">Pending</option>
+                      <option value="Processing">Processing</option>
+                      <option value="Shipped">Shipped</option>
+                      <option value="Delivered">Delivered</option>
+                      <option value="Cancelled">Cancelled</option>
+                    </select>
+                    <button
+                      onClick={() => handleSaveStatus(order.orderID)}
+                      className="text-xs text-white bg-primary px-3 py-1 rounded hover:bg-blue-600 transition"
+                    >
+                      Save
+                    </button>
+                  </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
                       ${Number(order.totalAmount || 0).toFixed(2)}
                     </td>
@@ -309,6 +327,7 @@ const AdminView = ({
             setShowProductForm(false);
             setEditingProduct(null);
           }}
+          onShowToast={onShowToast}
         />
       )}
     </div>

@@ -1,61 +1,94 @@
-import { useState, useEffect } from 'react';
-import { X } from 'lucide-react';
+import { useState, useEffect } from "react";
+import { X } from "lucide-react";
 
-const ProductForm = ({ product, onSave, onCancel }) => {
+const ProductForm = ({ product, onSave, onCancel, onShowToast }) => {
   const [formData, setFormData] = useState({
-    title: '',
-    description: '',
-    price: '',
-    quantity: '',
-    category: '',
-    images: []
+    title: "",
+    description: "",
+    price: "",
+    quantity: "",
+    category: "",
+    imageFile: null,
+    imagePreview: "",
   });
 
   useEffect(() => {
     if (product) {
       setFormData({
-        title: product.title || '',
-        description: product.description || '',
-        price: product.price || '',
-        quantity: product.quantity || '',
-        category: product.category || '',
-        images: product.images || []
+        title: product.title || "",
+        description: product.description || "",
+        price: product.price || "",
+        quantity: product.quantity || "",
+        // ✅ use the category NAME coming from App.jsx mapping
+        category: product.category || "",
+        imageFile: null,
+        imagePreview: product.imageUrl
+          ? `http://localhost:5000${product.imageUrl}`
+          : "",
       });
     } else {
       setFormData({
-        title: '',
-        description: '',
-        price: '',
-        quantity: '',
-        category: '',
-        images: []
+        title: "",
+        description: "",
+        price: "",
+        quantity: "",
+        category: "",
+        imageFile: null,
+        imagePreview: "",
       });
     }
   }, [product]);
 
   const handleChange = (field, value) => {
-    setFormData(prev => ({
+    setFormData((prev) => ({
       ...prev,
-      [field]: value
+      [field]: value,
     }));
   };
 
+  const handleImageChange = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      setFormData((prev) => ({
+        ...prev,
+        imageFile: file,
+        imagePreview: URL.createObjectURL(file),
+      }));
+    }
+  };
+
   const handleSubmit = () => {
-    if (!formData.title || !formData.description || !formData.price || !formData.quantity || !formData.category) {
-      alert('Please fill in all required fields');
+    const { title, description, price, quantity } = formData;
+
+    // Only require the core fields – category & image are OPTIONAL
+    if (!title || !description || !price || !quantity) {
+      onShowToast
+        ? onShowToast(
+            "Please fill in title, description, price, and quantity.",
+            "error"
+          )
+        : alert("Please fill in title, description, price, and quantity.");
       return;
     }
 
-    const productData = {
-      title: formData.title,
-      description: formData.description,
-      price: parseFloat(formData.price),
-      quantity: parseInt(formData.quantity),
-      category: formData.category,
-      images: formData.images
-    };
+    // Prepare multipart form data
+    const data = new FormData();
+    data.append("title", formData.title);
+    data.append("description", formData.description);
+    data.append("price", formData.price);
+    data.append("quantity", formData.quantity);
 
-    onSave(productData);
+    // ✅ Send category NAME; backend will find/create categoryID
+    if (formData.category) {
+      data.append("category", formData.category);
+    }
+
+    // Only append image if user selected a file
+    if (formData.imageFile) {
+      data.append("image", formData.imageFile);
+    }
+
+    onSave(data);
   };
 
   return (
@@ -63,7 +96,7 @@ const ProductForm = ({ product, onSave, onCancel }) => {
       <div className="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
         <div className="flex justify-between items-center p-6 border-b">
           <h2 className="text-2xl font-bold text-gray-900">
-            {product ? 'Edit Product' : 'Add New Product'}
+            {product ? "Edit Product" : "Add New Product"}
           </h2>
           <button
             onClick={onCancel}
@@ -74,6 +107,7 @@ const ProductForm = ({ product, onSave, onCancel }) => {
         </div>
 
         <div className="p-6 space-y-4">
+          {/* Title */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
               Title *
@@ -81,26 +115,28 @@ const ProductForm = ({ product, onSave, onCancel }) => {
             <input
               type="text"
               value={formData.title}
-              onChange={(e) => handleChange('title', e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary"
+              onChange={(e) => handleChange("title", e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 rounded-md"
               placeholder="Product title"
             />
           </div>
 
+          {/* Description */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
               Description *
             </label>
             <textarea
               value={formData.description}
-              onChange={(e) => handleChange('description', e.target.value)}
+              onChange={(e) => handleChange("description", e.target.value)}
               rows="3"
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary"
+              className="w-full px-3 py-2 border border-gray-300 rounded-md"
               placeholder="Product description"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-4">
+            {/* Price */}
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
                 Price ($) *
@@ -109,12 +145,13 @@ const ProductForm = ({ product, onSave, onCancel }) => {
                 type="number"
                 step="0.01"
                 value={formData.price}
-                onChange={(e) => handleChange('price', e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary"
+                onChange={(e) => handleChange("price", e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 rounded-md"
                 placeholder="0.00"
               />
             </div>
 
+            {/* Quantity */}
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
                 Quantity *
@@ -122,24 +159,47 @@ const ProductForm = ({ product, onSave, onCancel }) => {
               <input
                 type="number"
                 value={formData.quantity}
-                onChange={(e) => handleChange('quantity', e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary"
+                onChange={(e) => handleChange("quantity", e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 rounded-md"
                 placeholder="0"
               />
             </div>
           </div>
 
+          {/* Category (optional, by NAME) */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
-              Category *
+              Category (optional)
             </label>
             <input
               type="text"
               value={formData.category}
-              onChange={(e) => handleChange('category', e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary"
-              placeholder="e.g., Electronics, Home, Clothing"
+              onChange={(e) => handleChange("category", e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 rounded-md"
+              placeholder="e.g., Electronics, Clothing, Home"
             />
+          </div>
+
+          {/* Image Upload (optional) */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Product Image (optional)
+            </label>
+
+            <input
+              type="file"
+              accept="image/*"
+              onChange={handleImageChange}
+              className="w-full"
+            />
+
+            {formData.imagePreview && (
+              <img
+                src={formData.imagePreview}
+                alt="Preview"
+                className="mt-3 w-32 h-32 object-cover rounded-lg border"
+              />
+            )}
           </div>
         </div>
 
@@ -154,7 +214,7 @@ const ProductForm = ({ product, onSave, onCancel }) => {
             onClick={handleSubmit}
             className="px-4 py-2 bg-primary text-white rounded-md hover:bg-blue-600 transition"
           >
-            {product ? 'Update Product' : 'Add Product'}
+            {product ? "Update Product" : "Add Product"}
           </button>
         </div>
       </div>
@@ -163,6 +223,3 @@ const ProductForm = ({ product, onSave, onCancel }) => {
 };
 
 export default ProductForm;
-
-
-

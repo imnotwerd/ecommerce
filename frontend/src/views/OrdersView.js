@@ -1,13 +1,17 @@
 import { useMemo } from 'react';
 import { Package, Calendar, MapPin, DollarSign } from 'lucide-react';
 
-const OrdersView = ({ orders, user, onCancelOrder }) => {
+import { useEffect } from 'react';
+
+const OrdersView = ({ orders, user, onCancelOrder, onRefreshOrders, onShowToast }) => {
   // Filter orders for current user
   const userOrders = useMemo(() => {
     if (user?.role === 'Admin') {
       return orders;
     }
-    return orders.filter(order => order.userID === user?.username);
+    // Support both numeric userID (from backend) and username (legacy/local)
+    const userKey = user?.id ?? user?.username;
+    return orders.filter(order => String(order.userID) === String(userKey));
   }, [orders, user]);
 
   const getStatusColor = (status) => {
@@ -32,9 +36,17 @@ const OrdersView = ({ orders, user, onCancelOrder }) => {
     return order.status !== 'Cancelled' && order.status !== 'Delivered';
   };
 
+  // Always refresh orders when entering this view (for up-to-date statuses)
+  useEffect(() => {
+    if (user?.id && onRefreshOrders) {
+      onRefreshOrders(user.id);
+    }
+  }, [user, onRefreshOrders]);
+
   const handleCancel = (orderID) => {
     if (window.confirm('Are you sure you want to cancel this order?')) {
       onCancelOrder(orderID);
+      onShowToast && onShowToast('Order cancellation requested', 'success');
     }
   };
 
@@ -112,6 +124,11 @@ const OrdersView = ({ orders, user, onCancelOrder }) => {
                   <span className="font-medium">Shipping Address:</span>
                 </div>
                 <p className="text-sm text-gray-700 ml-6">{order.shippingAddress}</p>
+                {order.cancelReason && (
+                  <p className="text-xs text-red-600 ml-6 mt-2">
+                    Cancellation reason: {order.cancelReason}
+                  </p>
+                )}
               </div>
 
               <div>

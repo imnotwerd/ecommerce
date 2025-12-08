@@ -1,23 +1,40 @@
 import { useState, useMemo } from 'react';
 import { Search, Package, ShoppingCart } from 'lucide-react';
+import API_BASE from '../api';
+
+// If API_BASE is like "http://localhost:5000/api",
+// this gives us "http://localhost:5000"
+const API_ROOT = API_BASE.replace(/\/api\/?$/, '');
 
 const ProductsView = ({ products, onAddToCart }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
 
+  // Helper: build full image URL
+  const getImageSrc = (url) => {
+    if (!url) return '';
+    if (url.startsWith('http://') || url.startsWith('https://')) {
+      return url; // already full
+    }
+    return `${API_ROOT}${url}`; // e.g. "http://localhost:5000" + "/uploads/xyz.png"
+  };
+
   // Get unique categories
   const categories = useMemo(() => {
-    const cats = ['All', ...new Set(products.map(p => p.category))];
+    const cats = ['All', ...new Set(products.map(p => p.category || ''))];
     return cats;
   }, [products]);
 
   // Filter products
   const filteredProducts = useMemo(() => {
     return products.filter(product => {
-      const matchesSearch = 
-        product.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        product.description.toLowerCase().includes(searchQuery.toLowerCase());
-      const matchesCategory = selectedCategory === 'All' || product.category === selectedCategory;
+      const title = (product.title || '').toLowerCase();
+      const desc = (product.description || '').toLowerCase();
+      const matchesSearch =
+        title.includes(searchQuery.toLowerCase()) ||
+        desc.includes(searchQuery.toLowerCase());
+      const matchesCategory =
+        selectedCategory === 'All' || product.category === selectedCategory;
       return matchesSearch && matchesCategory;
     });
   }, [products, searchQuery, selectedCategory]);
@@ -78,10 +95,21 @@ const ProductsView = ({ products, onAddToCart }) => {
               key={product.productID}
               className="bg-white rounded-lg shadow-md overflow-hidden hover:shadow-lg transition-shadow"
             >
-              {/* Product Image Placeholder */}
-              <div className="bg-gray-100 h-48 flex items-center justify-center">
-                <Package className="w-16 h-16 text-gray-400" />
-              </div>
+              {/* Product Image */}
+              {product.imageUrl ? (
+                <div className="h-48 overflow-hidden bg-gray-100 flex items-center justify-center">
+                  <img
+                    src={getImageSrc(product.imageUrl)}
+                    alt={product.title}
+                    className="w-full h-full object-cover"
+                    onError={(e) => { e.currentTarget.src = ''; }}
+                  />
+                </div>
+              ) : (
+                <div className="bg-gray-100 h-48 flex items-center justify-center">
+                  <Package className="w-16 h-16 text-gray-400" />
+                </div>
+              )}
               
               <div className="p-4">
                 <div className="flex justify-between items-start mb-2">
@@ -130,4 +158,3 @@ const ProductsView = ({ products, onAddToCart }) => {
 };
 
 export default ProductsView;
-

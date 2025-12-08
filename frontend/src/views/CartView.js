@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ShoppingCart, Plus, Minus, Trash2, Package, MapPin } from 'lucide-react';
 
-const CartView = ({ cart, user, onUpdateQuantity, onRemove, onClear, onCreateOrder, isAuthenticated }) => {
+const CartView = ({ cart, user, onUpdateQuantity, onRemove, onClear, onCreateOrder, isAuthenticated, onShowToast }) => {
   const [shippingAddress, setShippingAddress] = useState(user?.address || '');
   const [showCheckout, setShowCheckout] = useState(false);
   const [selectedIds, setSelectedIds] = useState(cart.map(item => item.productID));
@@ -46,7 +46,7 @@ const CartView = ({ cart, user, onUpdateQuantity, onRemove, onClear, onCreateOrd
 
   const handleCheckout = () => {
     if (selectedItems.length === 0) {
-      alert('Please select at least one item to checkout');
+      onShowToast && onShowToast('Please select at least one item to checkout', 'error');
       return;
     }
     if (!isAuthenticated) {
@@ -58,20 +58,20 @@ const CartView = ({ cart, user, onUpdateQuantity, onRemove, onClear, onCreateOrd
 
   const handlePlaceOrder = async () => {
     if (selectedItems.length === 0) {
-      alert('Please select at least one item to checkout');
+      onShowToast && onShowToast('Please select at least one item to checkout', 'error');
       return;
     }
     if (!shippingAddress.trim()) {
-      alert('Please enter a shipping address');
+      onShowToast && onShowToast('Please enter a shipping address', 'error');
       return;
     }
     
     const order = await onCreateOrder(shippingAddress, selectedItems);
     if (!order) {
-      alert('Unable to create order. Please try again.');
+      onShowToast && onShowToast('Unable to create order. Please try again.', 'error');
       return;
     }
-    alert(`Order placed successfully! Order ID: ${order.orderID}`);
+    onShowToast && onShowToast(`Order placed successfully! Order ID: ${order.orderID}`, 'success');
     setShowCheckout(false);
     setShippingAddress('');
     navigate('/orders');
