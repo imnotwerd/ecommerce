@@ -3,7 +3,7 @@ const router = express.Router();
 const db = require("../db");
 const bcrypt = require("bcrypt");
 
-// 🔐 Password validation helper
+// 🔐 Password validation helper (used in register, update, and reset-password)
 function validatePassword(password) {
   if (!password || password.length < 8) {
     return "Password must be at least 8 characters long";
@@ -17,7 +17,7 @@ function validatePassword(password) {
   if (!/[0-9]/.test(password)) {
     return "Password must contain at least one digit";
   }
-  if (!/[!@#$%^&*(),.?\":{}|<>_\-]/.test(password)) {
+  if (!/[!@#$%^&*(),.?\":{}|<>_\\-]/.test(password)) {
     return "Password must contain at least one special character";
   }
   if (/\s/.test(password)) {
@@ -27,25 +27,27 @@ function validatePassword(password) {
 }
 
 // 🔔 Stub for sending reset code via email
-// (For the project, we just log the code on the server;
-// later you can replace with nodemailer to send real emails.)
+// In this project, we just log to the console.
+// Later you can replace this with Nodemailer to send real emails.
 async function sendResetCodeEmail(email, code) {
   console.log(`📧 Password reset code for ${email}: ${code}`);
 }
 
-// CREATE user (register)
+/**
+ * REGISTER USER
+ * POST /users/register
+ */
 router.post("/register", async (req, res) => {
   try {
     const { name, email, password, address, phoneNumber, role } = req.body;
 
-    // Basic server-side validation (never trust only the frontend)
     if (!name || !email || !password) {
       return res
         .status(400)
         .json({ error: "Name, email, and password are required" });
     }
 
-    // ✅ use strong password validator
+    // ✅ Strong password validator
     const pwdError = validatePassword(password);
     if (pwdError) {
       return res.status(400).json({ error: pwdError });
@@ -86,7 +88,10 @@ router.post("/register", async (req, res) => {
   }
 });
 
-// READ all users
+/**
+ * GET ALL USERS
+ * GET /users
+ */
 router.get("/", async (req, res) => {
   try {
     const [rows] = await db.query(
@@ -99,7 +104,10 @@ router.get("/", async (req, res) => {
   }
 });
 
-// READ single user
+/**
+ * GET SINGLE USER
+ * GET /users/:id
+ */
 router.get("/:id", async (req, res) => {
   try {
     const [rows] = await db.query(
@@ -115,12 +123,16 @@ router.get("/:id", async (req, res) => {
   }
 });
 
-// ✅ UPDATE user (profile-safe: optional password & role)
+/**
+ * UPDATE USER (Profile editing)
+ * PUT /users/:id
+ * - Password is optional; only changed if provided
+ * - Role kept unless explicitly changed
+ */
 router.put("/:id", async (req, res) => {
   try {
     const { name, email, password, address, phoneNumber, role } = req.body;
 
-    // Basic validation for profile editing
     if (!name || !email) {
       return res.status(400).json({ error: "Name and email are required" });
     }
@@ -135,8 +147,7 @@ router.put("/:id", async (req, res) => {
       hashedPassword = await bcrypt.hash(password, 10);
     }
 
-    // We keep existing role if not provided
-    // COALESCE(?, role) → if we pass null, it keeps the current role
+    // Keep existing role if not provided
     const safeRole = typeof role === "undefined" ? null : role;
 
     const [result] = await db.query(
@@ -171,7 +182,11 @@ router.put("/:id", async (req, res) => {
   }
 });
 
-// DELETE user
+/**
+ * DELETE USER
+ * DELETE /users/:id
+ * (will fail if there are FK constraints like cart rows referencing this user)
+ */
 router.delete("/:id", async (req, res) => {
   try {
     const [result] = await db.query("DELETE FROM users WHERE userID = ?", [
@@ -186,7 +201,10 @@ router.delete("/:id", async (req, res) => {
   }
 });
 
-// LOGIN user
+/**
+ * LOGIN USER
+ * POST /users/login
+ */
 router.post("/login", async (req, res) => {
   try {
     const { email, password } = req.body;
@@ -220,12 +238,15 @@ router.post("/login", async (req, res) => {
 
 //
 // 🔁 FORGOT PASSWORD + RESET PASSWORD (2-step with email code)
-//  - Make sure your `users` table has:
-//      resetCode VARCHAR(10) NULL
-//      resetCodeExpires DATETIME NULL
+//  Make sure your `users` table has:
+//    resetCode VARCHAR(10) NULL
+//    resetCodeExpires DATETIME NULL
 //
 
-// Step 1: send reset code to email
+/**
+ * STEP 1: Forgot password – generate code and "send" via email
+ * POST /users/forgot-password
+ */
 router.post("/forgot-password", async (req, res) => {
   try {
     const { email } = req.body;
@@ -238,9 +259,9 @@ router.post("/forgot-password", async (req, res) => {
       [email]
     );
     if (rows.length === 0) {
-      // For security you might return 200 with generic message,
-      // but for your project it's fine to say not found:
-      return res.status(404).json({ error: "No account found with that email" });
+      return res
+        .status(404)
+        .json({ error: "No account found with that email" });
     }
 
     const userID = rows[0].userID;
@@ -248,13 +269,10 @@ router.post("/forgot-password", async (req, res) => {
     // Generate a 6-digit code
     const code = Math.floor(100000 + Math.random() * 900000).toString();
 
-    // Expires in 10 minutes
-    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
-    const mysqlDateTime = expiresAt.toISOString().slice(0, 19).replace("T", " ");
-
+    // Let MySQL set the expiration using its own NOW()
     await db.query(
-      "UPDATE users SET resetCode = ?, resetCodeExpires = ? WHERE userID = ?",
-      [code, mysqlDateTime, userID]
+      "UPDATE users SET resetCode = ?, resetCodeExpires = DATE_ADD(NOW(), INTERVAL 10 MINUTE) WHERE userID = ?",
+      [code, userID]
     );
 
     await sendResetCodeEmail(email, code);
@@ -266,7 +284,10 @@ router.post("/forgot-password", async (req, res) => {
   }
 });
 
-// Step 2: verify code + set new password
+/**
+ * STEP 2: Reset password – verify code and set new password
+ * POST /users/reset-password
+ */
 router.post("/reset-password", async (req, res) => {
   try {
     const { email, code, newPassword } = req.body;
@@ -298,9 +319,15 @@ router.post("/reset-password", async (req, res) => {
       return res.status(400).json({ error: "Invalid reset code" });
     }
 
+    // Expiry check (MySQL DATETIME → local Date)
     const now = new Date();
     const expires = new Date(user.resetCodeExpires);
     if (now > expires) {
+      // Optional: clear expired code so they must request a new one
+      await db.query(
+        "UPDATE users SET resetCode = NULL, resetCodeExpires = NULL WHERE userID = ?",
+        [user.userID]
+      );
       return res.status(400).json({ error: "Reset code has expired" });
     }
 

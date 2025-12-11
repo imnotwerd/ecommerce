@@ -160,7 +160,7 @@ export default function AdminProducts() {
               <td>
                 {p.imageUrl ? (
                   <img
-                    src={`${API_ROOT}${p.imageUrl}`} // http://localhost:5000 + /uploads/xxx.png
+                    src={`${API_ROOT}${p.imageUrl}`}
                     width="60"
                     alt={p.title}
                   />

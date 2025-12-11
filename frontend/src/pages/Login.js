@@ -16,7 +16,7 @@ export default function Login({ onBack, onLoginSuccess }) {
     newPassword: "",
     confirmNewPassword: "",
   });
-  const [fpMessage, setFpMessage] = useState(""); // info/success/error
+  const [fpMessage, setFpMessage] = useState(""); // info/success
   const [fpError, setFpError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -159,17 +159,20 @@ export default function Login({ onBack, onLoginSuccess }) {
         return;
       }
 
+      // ✅ Success: keep panel open, show message, and prefill login email
       setFpMessage("Password reset successful. You can now log in.");
-      // Prefill login email and close forgot flow
+      setFpError("");
       setForm((prev) => ({ ...prev, email }));
-      setShowForgot(false);
-      setFpStep(1);
-      setFpForm({
-        email: "",
+
+      // Clear password fields inside the panel
+      setFpForm((prev) => ({
+        ...prev,
         code: "",
         newPassword: "",
         confirmNewPassword: "",
-      });
+      }));
+      setFpStep(1);
+      // User can now close the panel manually with the ✕ button
     } catch (err) {
       console.error(err);
       setFpError("Server error while resetting password.");
@@ -304,6 +307,10 @@ export default function Login({ onBack, onLoginSuccess }) {
                 onChange={handleForgotChange}
                 style={{ marginTop: 8 }}
               />
+              <p style={{ fontSize: 10, color: "#555", marginTop: 4 }}>
+                Password must be at least 8 characters, with uppercase,
+                lowercase, number, and special character, and no spaces.
+              </p>
               <button
                 type="button"
                 onClick={handleResetPassword}
